@@ -15,6 +15,9 @@ dependencies = [
     "joblib",
     "tqdm",
     "figure_formatting @ git+https://github.com/bjmorgan/figure_formatting.git",
+    "scipp",
+    "kinisi @ file:/Users/ee23687/workspace/code/kinisi",
+    "mdanalysis"
 ]
 
 [project.optional-dependencies]

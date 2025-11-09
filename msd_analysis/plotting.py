@@ -330,7 +330,7 @@ def plot_all_methods(
     scaling_guides: dict[str, list[ScalingGuide]] = None
 ) -> matplotlib.figure.Figure:
     """Create 3-panel plot comparing OLS, WLS, and GLS methods."""
-    fig, axes = plt.subplots(1, 3, figsize=figsize)
+    fig, axes = plt.subplots(1, 4, figsize=figsize)
     fig.subplots_adjust(wspace=0.15)
     
     # Get unique values for setup
@@ -340,7 +340,8 @@ def plot_all_methods(
     methods = [
         ('OLS', '(a) OLS'),
         ('WLS', '(b) WLS'),
-        ('GLS', '(c) GLS')
+        ('GLS', '(c) GLS'),
+        ('KINISI', '(d) kinisi')
     ]
     
     for idx, ((method, title), ax) in enumerate(zip(methods, axes)):
@@ -378,7 +379,7 @@ def plot_comparison_time_averaging(
         figsize: Figure size as (width, height).
         usler: 'plateau', 'empirical', or None for Usler line type.
     """
-    fig, axes = plt.subplots(1, 3, figsize=figsize)
+    fig, axes = plt.subplots(1, 4, figsize=figsize)
     fig.subplots_adjust(wspace=0.15)
   
     # Get diagonal cases
@@ -391,7 +392,8 @@ def plot_comparison_time_averaging(
     methods = [
         ('OLS', '(a) OLS', True),
         ('WLS', '(b) WLS', False),
-        ('GLS', '(c) GLS', False)
+        ('GLS', '(c) GLS', False),
+        ('KINISI', '(d) kinisi', False)
     ]
     
     for idx, ((method, title, show_usler), ax) in enumerate(zip(methods, axes)):
@@ -406,6 +408,8 @@ def plot_comparison_time_averaging(
         
         for time_avg, marker, color, label in plot_configs:
             data = df_method[df_method['time_averaged'] == time_avg].sort_values('n_steps')
+            print(method)
+            print(data)
             plot_data_if_exists(ax, data, marker=marker, color=color, label=label)
         
         # Add Usler line only to OLS subplot
@@ -457,11 +461,12 @@ def plot_comprehensive_wls_comparison(df: pd.DataFrame, figsize=(4, 2), usler='p
 def plot_methods_single_panel(df: pd.DataFrame, figsize=(4, 2), usler='empirical', 
                              scaling_guides: dict[str, ScalingGuide] = None):
     """Plot OLS, WLS, and GLS on single panel (time-averaged, diagonal only)."""
-    colors = get_method_colors(3, color_range=(0.2, 0.8))
+    colors = get_method_colors(4, color_range=(0.2, 0.8))
     plot_configs = [
         ('OLS', 'o-', colors[0], 'OLS'),
         ('WLS', 's-', colors[1], 'WLS'),
-        ('GLS', '^-', colors[2], 'GLS')
+        ('GLS', '^-', colors[2], 'GLS'),
+        ('KINISI', 'x-', colors[3], 'kinisi')
     ]
     
     # Convert dict of guides to list if provided
