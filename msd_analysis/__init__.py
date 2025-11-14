@@ -19,12 +19,15 @@ from .plotting import (
     plot_wls_comparison,
     plot_comprehensive_wls_comparison,
     plot_methods_single_panel,
-    plot_ols_comparison
+    plot_ols_comparison,
+    ScalingGuide
 )
 
 from .utils import (
     RegressionResult,
     calculate_usler_variance
 )
+
+from .vacancy import generate_vacancy_diffusion_ensemble
 
 __version__ = "0.2.0"

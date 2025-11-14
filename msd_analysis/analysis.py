@@ -15,16 +15,47 @@ from .utils import RegressionResult
 
 
 def analyze_condition(n_steps: int, max_lag: int, n_simulations: int, 
-                     n_particles: int, base_seed: int, time_average: bool = True) -> dict:
-    """Analyze a single (n_steps, max_lag) condition."""
+                      n_particles: int, base_seed: int, 
+                      time_average: bool = True, 
+                      trajectory_generator: callable = None) -> dict:
+    """
+    Analyze diffusion coefficient estimation for a single (n_steps, max_lag) condition.
+    
+    Generates multiple trajectory realizations, calculates MSDs, and estimates
+    diffusion coefficients using OLS, WLS, and GLS regression methods.
+    
+    Args:
+        n_steps: Number of simulation timesteps for trajectory generation.
+        max_lag: Maximum lag time for MSD calculation and fitting.
+        n_simulations: Number of independent trajectory realizations to generate.
+        n_particles: Number of particles/atoms in the system. Used for ensemble 
+            averaging and passed to trajectory generator if applicable.
+        base_seed: Base random seed for reproducibility. Each simulation gets 
+            base_seed + i.
+        time_average: If True, use time-origin averaging in MSD calculation.
+            If False, use only t=0 as the origin.
+        trajectory_generator: Function that takes n_steps and returns positions 
+            array with shape (n_particles, n_steps + 1, 3). If None, defaults 
+            to random walk ensemble.
+        
+    Returns:
+        Dictionary with keys 'ols', 'wls', 'wls_sqrtlag', 'gls', each containing
+        a RegressionResult object with fitted diffusion coefficients and statistics.
+        
+    Note:
+        The trajectory generator should return cumulative displacements from origin
+        (not absolute positions) to ensure correct MSD calculation with PBC.
+    """
+    if trajectory_generator is None:
+        trajectory_generator = lambda n: generate_3d_random_walk_ensemble(n, n_particles)
     
     msd_func = calculate_msd_with_time_avg if time_average else calculate_msd_no_time_avg
     
     def generate_single_msd(seed):
         np.random.seed(seed)
-        positions = generate_3d_random_walk_ensemble(n_steps, n_particles)
-        lags, msd = msd_func(positions, max_lag)
-        return lags, msd
+        positions = trajectory_generator(n_steps)
+        lags, msd_vals = msd_func(positions, max_lag)
+        return lags, msd_vals
     
     seeds = [base_seed + i for i in range(n_simulations)]
     msd_results = Parallel(n_jobs=-1, batch_size='auto')(
@@ -33,6 +64,7 @@ def analyze_condition(n_steps: int, max_lag: int, n_simulations: int,
     
     lags = msd_results[0][0]
     msd_matrix = np.array([msd for _, msd in msd_results]).T
+    msd_at_max_lag = np.mean(msd_matrix[-1, :]) 
     
     # Calculate weight matrices for each regression method
     cov_matrix = np.cov(msd_matrix, ddof=1)
@@ -48,20 +80,24 @@ def analyze_condition(n_steps: int, max_lag: int, n_simulations: int,
     
     return {
         'ols': RegressionResult('OLS', d_ols, n_steps, max_lag, 
-                               time_average, n_particles, n_simulations),
+                               time_average, n_particles, n_simulations, msd_at_max_lag),
         'wls': RegressionResult('WLS', d_wls, n_steps, max_lag, 
-                               time_average, n_particles, n_simulations),
+                               time_average, n_particles, n_simulations, msd_at_max_lag),
         'wls_sqrtlag': RegressionResult('WLS-SqrtLag', d_wls_sqrtlag, n_steps, max_lag, 
-                                        time_average, n_particles, n_simulations),
+                                        time_average, n_particles, n_simulations, msd_at_max_lag),
         'gls': RegressionResult('GLS', d_gls, n_steps, max_lag, 
-                               time_average, n_particles, n_simulations)
+                               time_average, n_particles, n_simulations, msd_at_max_lag)
     }
 
-
 def run_analysis(n_steps_values, max_lag_values, n_simulations, n_particles,
-                random_seed, time_average=True):
-    """Run complete analysis for all conditions."""
+                 random_seed, time_average=True, trajectory_generator=None):
+    """
+    Run complete analysis for all conditions.
     
+    Args:
+        trajectory_generator: Function that takes n_steps and returns positions array.
+                            If None, uses random walk.
+    """
     if time_average:
         conditions = [(i, j, n, m) for i, n in enumerate(n_steps_values) 
                      for j, m in enumerate(max_lag_values) if m <= n]
@@ -74,7 +110,8 @@ def run_analysis(n_steps_values, max_lag_values, n_simulations, n_particles,
     for i, j, n_steps, max_lag in tqdm(conditions, desc="Conditions"):
         base_seed = random_seed + i * 1000 + j * 10000
         results[(n_steps, max_lag)] = analyze_condition(
-            n_steps, max_lag, n_simulations, n_particles, base_seed, time_average
+            n_steps, max_lag, n_simulations, n_particles, base_seed, 
+            time_average, trajectory_generator
         )
     
     return results
@@ -98,6 +135,7 @@ def results_to_dataframe(results: dict) -> pd.DataFrame:
                 'n_simulations': result.n_simulations,
                 'fitting_fraction': max_lag / n_steps,
                 'is_diagonal': n_steps == max_lag,
+                'msd_at_max_lag': result.msd_at_max_lag,
             })
     
     return pd.DataFrame(records)

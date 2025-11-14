@@ -13,6 +13,7 @@ class RegressionResult:
     time_averaged: bool
     n_particles: int
     n_simulations: int
+    msd_at_max_lag: float
     
     @property
     def mean(self) -> float:
@@ -32,15 +33,26 @@ class RegressionResult:
 
 
 def calculate_usler_variance(n_particles: int, 
-                             n_dim: int=3,
-                             D_true: float = 1.0) -> float:
+                             msd_at_max_lag: float,
+                             n_dim: int = 3,
+                             D_true: float = 1.0,
+                             jump_distance_squared: float = 6.0) -> float:
     """
-    Calculate the Usler estimate for variance in the plateau limit.
+    Calculate the Usler estimate for variance using empirical formula.
     
-    From Usler et al. doi:10.1002/jcc.27090 Eq. 14, 
-    in plateau limit where [1 - exp(-<r²>/s²)] ≈ 1:
-    u_rel = sqrt(2 / (d * N_k))
+    Args:
+        n_particles: Number of particles
+        msd_at_max_lag: MSD at maximum lag time
+        n_dim: Dimensionality (3 for 3D)
+        D_true: True diffusion coefficient  
+        jump_distance_squared: Jump distance squared (6 for cubic lattice)
     """
-    u_rel = np.sqrt(2 / (n_dim * n_particles))
-    variance = (u_rel * D_true)**2
-    return variance
+    # Fraction of particles that have jumped
+    f_jumped = 1 - np.exp(-msd_at_max_lag / jump_distance_squared)
+    n_effective = n_particles * f_jumped
+    
+    if n_effective < 1:
+        return np.inf
+        
+    u_rel = np.sqrt(2 / (n_dim * n_effective))
+    return (u_rel * D_true)**2
